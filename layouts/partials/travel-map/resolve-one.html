@@ -49,8 +49,8 @@
       {{- if findRE "^[A-Z]{3}$" $parentRaw -}}
         {{- $pname = index $countryNames $parentRaw | default $parentRaw -}}
       {{- else -}}
-        {{- $pp := index $placesBySlug $parentRaw -}}
-        {{- if not $pp }}{{ $pp = index $inlineLookup $parentRaw }}{{ end -}}
+        {{- $pp := index $inlineLookup $parentRaw -}}
+        {{- if not $pp }}{{ $pp = index $placesBySlug $parentRaw }}{{ end -}}
         {{- if $pp }}{{ $pname = $pp.name }}{{ else }}{{ $pname = $parentRaw }}{{ end -}}
       {{- end -}}
       {{- $delta := dict $slug (dict
@@ -84,10 +84,10 @@
     {{- if $isoFromAlias -}}
       {{- $out = dict "ok" true "kind" "country" "iso" $isoFromAlias -}}
     {{- else -}}
-      {{- $pl := index $placesBySlug $sLower -}}
-      {{- if not $pl }}{{ $pl = index $placesBySlug $s }}{{ end -}}
-      {{- if not $pl }}{{ $pl = index $inlineLookup $sLower }}{{ end -}}
+      {{- $pl := index $inlineLookup $sLower -}}
       {{- if not $pl }}{{ $pl = index $inlineLookup $s }}{{ end -}}
+      {{- if not $pl }}{{ $pl = index $placesBySlug $sLower }}{{ end -}}
+      {{- if not $pl }}{{ $pl = index $placesBySlug $s }}{{ end -}}
       {{- if $pl -}}
         {{- $isoR := partial "travel-map/walk-parent.html" (dict
           "parent" ($pl.parent | strings.TrimSpace)
@@ -110,8 +110,8 @@
             {{- if findRE "^[A-Z]{3}$" $praw -}}
               {{- $pname = index $countryNames $praw | default $praw -}}
             {{- else -}}
-              {{- $pp := index $placesBySlug $praw -}}
-              {{- if not $pp }}{{ $pp = index $inlineLookup $praw }}{{ end -}}
+              {{- $pp := index $inlineLookup $praw -}}
+              {{- if not $pp }}{{ $pp = index $placesBySlug $praw }}{{ end -}}
               {{- if $pp }}{{ $pname = $pp.name }}{{ else }}{{ $pname = $praw }}{{ end -}}
             {{- end -}}
             {{- $lat := index $pl.coords 0 | float -}}

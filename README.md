@@ -124,7 +124,8 @@ locations:
 mapExclude: false
 ```
 
-- **String** entries: resolve in order: inline map object → ISO-3 → `places.yaml` → bundled country name aliases → inline places from earlier pages (alphabetically by content path) and earlier entries on the same page.
+- **String** entries: resolve in order: **inline map object** (if that list item is an object) → **ISO-3** → bundled **country name aliases** → **inline-registered places** (from earlier content paths, sorted alphabetically, plus earlier list items on the same page) → **`data/places.yaml`**. Inline definitions let a post override a shared `places.yaml` slug when the string is resolved after that inline entry exists.
+- **Same page:** a string line that appears *above* an inline object for the same slug still resolves without that object. Put the inline object **first** in `locations:` when overriding YAML for a reused slug.
 - **`mapExclude: true`**: still validates locations; does **not** add countries/markers/posts to the map JSON.
 
 ---
@@ -151,7 +152,7 @@ Defaults live in the module’s [hugo.toml](hugo.toml). Override under `[params.
 
 Partial arguments (optional dict when calling `partial "travel-map"`): `height`, `class`, `id`, `showStats` (bool).
 
-Shortcode: optional `showStats="true"` for a small stats strip (visited country count · place count) filled from the JSON payload.
+Shortcode `{{< travel-map >}}`: optional attributes `height`, `class`, `id`, and `showStats="true"` — same behaviour as passing those keys through the partial. `showStats="true"` adds the small stats strip (visited country count · place count).
 
 ---
 

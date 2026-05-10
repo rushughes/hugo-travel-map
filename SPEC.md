@@ -27,7 +27,7 @@ Acceptance criteria are in §15. The module is "done" when those pass.
 | Optional basemap | Protomaps PMTiles (vector). Enabled by setting `params.travelMap.basemapUrl` to a CORS-enabled PMTiles URL (self-hosted R2/S3 mirror, or `api.protomaps.com` with a free key). |
 | Tile schema | PMTiles **v4** + `protomaps-themes-base` v4 — must be kept in lockstep when bumping. |
 | Default basemap style (when enabled) | `light` (from `protomaps-themes-base`) |
-| Country polygons | Natural Earth Admin-0 **1:50m**, bundled (`countries.geojson`, no heavy simplification; ~tens of KB) |
+| Country polygons | Natural Earth Admin-0 **1:50m**, bundled (`countries.geojson`, light simplification; ~400 KB — see §4.3) |
 | Country code format | ISO-3 (e.g. `THA`, `ESP`, `GBR`) |
 | Coordinate order in YAML | `[lat, lng]` (converted to `[lng, lat]` at GeoJSON emission) |
 | Validation | `strict: true` by default, fails build via `errorf` |
@@ -36,8 +36,8 @@ Acceptance criteria are in §15. The module is "done" when those pass.
 | Marker clustering | **Deferred to v0.2** |
 | Archive / taxonomy pages | **Deferred to v0.2** |
 | Hover effect (desktop) | Highlight country fill on hover; no tooltip |
-| Mobile interactions | Tap-only |
-| Scroll-zoom | Click-to-enable; mobile shows one-finger-drag hint |
+| Mobile interactions | MapLibre **cooperative gestures**: two-finger pan; scroll-zoom blocked until user focuses the map |
+| Scroll-zoom | Click-to-enable; desktop shows ⌘/Ctrl-scroll hint |
 | Click on visited country with no posts | Popup: country name + "Visited" badge |
 | Click on unvisited country | Inert |
 | JSON data delivery | Inline `<script type="application/json" id="travel-map-data">…</script>` |
@@ -63,8 +63,9 @@ hugo-travel-map/
 │   ├── js/
 │   │   ├── travel-map.js              # Entry: setup, layer wiring, click handlers
 │   │   └── vendor/
-│   │       ├── maplibre-gl.js         # Pinned copy or symlink from node_modules
-│   │       └── pmtiles.js             # Protocol shim for PMTiles in MapLibre
+│   │       ├── maplibre-gl.bundle.js  # Vendored by npm postinstall / esbuild
+│   │       ├── pmtiles.bundle.js       # Protocol shim for PMTiles in MapLibre
+│   │       └── protomaps-themes-base.js
 │   ├── css/
 │   │   └── travel-map.css             # CSS vars + base styles
 │   └── data/
@@ -327,10 +328,13 @@ Given a token `T` from a page's `locations:`:
 1. **Inline object?** Validate (§5.2 schema), register it as if it lived in `places.yaml`, and use it.
 2. **String matching `^[A-Z]{3}$`?** Look up in bundled country gazetteer; error if not found.
 3. **String slug otherwise?** Look up in this priority order:
-   1. `data/places.yaml`
-   2. The bundled country **name → ISO-3** alias table (so `thailand`, `united-kingdom` etc. work). Built from `NAME_LONG` lowercased + dashed at module-build time.
-   3. Inline-registered places from any page processed earlier in the build (order is well-defined: alphabetical by page path).
+   1. The bundled country **name → ISO-3** alias table (so `thailand`, `united-kingdom` etc. work). Built from `NAME_LONG` lowercased + dashed at module-build time.
+   2. Inline-registered places from (a) any page processed earlier in the build (sorted **alphabetically by content path**), and (b) **earlier entries** on the same page’s `locations:` list (`inlineLookup` merges global + prior entries). This lets posts **override** a `places.yaml` slug when defined inline earlier.
+   3. `data/places.yaml`.
+   Same-page caveat: a **string** token above an inline object that defines the same slug does not see that object yet; authors should put the inline object **first** when overriding YAML.
 4. **Not found?** Under `strict: true` → `errorf` (§7); under `strict: false` → `warnf` and skip.
+
+When walking a place’s **`parent`** chain (inline objects or resolved places), resolve non-ISO parent slugs against **inline before `places.yaml`** (same relative order as nested steps 3.2 and 3.3 above).
 
 ### 5.5 Visited set (build-time)
 
@@ -445,7 +449,7 @@ Pseudocode for `layouts/partials/travel-map-data.html`:
 
 Errors:
 
-- Unresolved slug (strict): ``errorf "[hugo-travel-map] %s in %s did not resolve. Did you mean %s?"`` — include best-match suggestion via Hugo's `strings.LevenshteinDistance` or a hand-rolled prefix match.
+- Unresolved slug (strict): ``errorf "[hugo-travel-map] %q in %s did not resolve.%s"`` with optional _Did you mean "…"?_ — best match from known slugs/ISO codes via a **small heuristic** (`partials/travel-map/suggest-slug.html`: length skew + prefix affinity; not necessarily Levenshtein).
 - Missing `coords` on inline object: errorf with file path and offending entry.
 - Unknown ISO-3 in `visited.yaml`: errorf with offending code.
 - Cyclic `parent` chain: errorf with chain printed.
@@ -488,17 +492,13 @@ Behaviour:
 
 ### 8.2 `shortcodes/travel-map.html`
 
-```go-html-template
-{{ partial "travel-map" (dict "ctx" .Page
-                              "height" (.Get "height")
-                              "class"  (.Get "class")
-                              "id"     (.Get "id")) }}
-```
+Thin wrapper; forwards optional `.Get "height"`, `"class"`, `"id"`, and `showStats` (truthy string `"true"`) into the partial as a merged dict keyed `ctx`, `height`, …
 
 Usage in markdown:
 
 ```
 {{< travel-map height="600px" class="full" >}}
+{{< travel-map showStats="true" >}}
 ```
 
 ---
