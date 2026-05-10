@@ -1,44 +1,114 @@
 .travel-map {
   --travel-map-height: 500px;
   --travel-map-visited: #e07a5f;
-  --travel-map-unvisited: #f1efe9;
-  --travel-map-border: #d0cfc8;
+  --travel-map-unvisited: #eef2f6;
+  --travel-map-border: #dbe0e8;
   --travel-map-hover: #cfa898;
+  --travel-map-water: #b8cfde;
+  --travel-map-land: var(--travel-map-unvisited);
   --travel-map-marker: var(--travel-map-visited);
-  --travel-map-hint-bg: rgba(255, 255, 255, 0.92);
-  --travel-map-hint-fg: #333;
+  --travel-map-radius: 14px;
+  --travel-map-card-border: rgba(15, 23, 42, 0.08);
+  --travel-map-card-shadow: 0 10px 40px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --travel-map-hint-bg: rgba(255, 255, 255, 0.94);
+  --travel-map-hint-fg: #334155;
   --travel-map-popup-bg: #ffffff;
-  --travel-map-popup-fg: #1d1d1d;
+  --travel-map-popup-fg: #0f172a;
+  --travel-map-stats-fg: #64748b;
+  --travel-map-stats-value: #0f172a;
+  --travel-map-link: #c2410c;
 
   position: relative;
   width: 100%;
   height: var(--travel-map-height);
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--travel-map-radius);
+  border: 1px solid var(--travel-map-card-border);
+  box-shadow: var(--travel-map-card-shadow);
+  background: #f8fafc;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  isolation: isolate;
+}
+
+.travel-map__stats {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  padding: 0.65rem 1rem;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.88));
+  border-bottom: 1px solid var(--travel-map-card-border);
+  pointer-events: none;
+}
+
+.travel-map__stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.travel-map__stat-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--travel-map-stats-value);
+  letter-spacing: -0.02em;
+}
+
+.travel-map__stat-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--travel-map-stats-fg);
+}
+
+.travel-map__stat-sep {
+  color: var(--travel-map-stats-fg);
+  opacity: 0.45;
+  user-select: none;
 }
 
 .travel-map__marker {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--travel-map-marker);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 2px 8px rgba(15, 23, 42, 0.2);
   cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.travel-map__marker:hover,
+.travel-map__marker:focus-visible {
+  transform: scale(1.15);
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 3px 12px rgba(15, 23, 42, 0.25);
 }
 
 .travel-map__hint {
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: 10px;
+  bottom: 14px;
   transform: translateX(-50%);
-  font: 12px/1.3 system-ui, sans-serif;
+  font: 12px/1.35 system-ui, sans-serif;
   color: var(--travel-map-hint-fg);
   background: var(--travel-map-hint-bg);
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
   pointer-events: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.1);
+  border: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .travel-map.maplibregl-map:focus-within .travel-map__hint,
@@ -47,53 +117,92 @@
   pointer-events: none;
 }
 
+.travel-map .maplibregl-canvas-container {
+  border-radius: 0 0 calc(var(--travel-map-radius) - 1px) calc(var(--travel-map-radius) - 1px);
+}
+
+.travel-map .maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.1);
+  border: 1px solid var(--travel-map-card-border);
+}
+
+.travel-map .maplibregl-ctrl-group button {
+  width: 32px;
+  height: 32px;
+}
+
 .travel-map-popup {
-  font: 14px/1.4 system-ui, sans-serif;
+  font: 14px/1.45 system-ui, sans-serif;
   color: var(--travel-map-popup-fg);
   background: var(--travel-map-popup-bg);
-  max-width: 280px;
+  max-width: 300px;
 }
 
 .travel-map-popup__title {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .travel-map-popup__badge {
   display: inline-block;
-  font-size: 0.75rem;
-  padding: 1px 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 8px;
   border-radius: 999px;
   background: var(--travel-map-visited);
   color: #fff;
 }
 
 .travel-map-popup__parent {
-  margin: 0 0 0.35rem;
-  font-size: 0.85rem;
-  color: #666;
+  margin: 0 0 0.4rem;
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.35;
 }
 
 .travel-map-popup__posts {
   list-style: none;
   padding: 0;
-  margin: 0.25rem 0 0;
+  margin: 0.35rem 0 0;
 }
 
 .travel-map-popup__posts li {
-  margin: 0.15rem 0;
+  margin: 0.22rem 0;
+}
+
+.travel-map-popup__posts a {
+  color: var(--travel-map-link);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.travel-map-popup__posts a:hover {
+  text-decoration: underline;
 }
 
 .travel-map-popup__posts time {
-  color: #888;
-  font-size: 0.8em;
+  color: #94a3b8;
+  font-size: 0.78em;
   margin-left: 0.35rem;
 }
 
 .maplibregl-popup-content {
-  border-radius: 6px;
+  border-radius: 12px;
+  padding: 14px 16px !important;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.12) !important;
+  border: 1px solid var(--travel-map-card-border);
 }
 
 .maplibregl-ctrl-attrib {
   font-size: 10px;
+  color: #64748b;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #64748b;
 }

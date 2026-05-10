@@ -2,11 +2,13 @@
 {{ $height := "500px" }}
 {{ $class := "" }}
 {{ $id := "" }}
+{{ $showStats := false }}
 {{ if reflect.IsMap . }}
   {{ $page = .ctx }}
   {{ with .height }}{{ $height = . }}{{ end }}
   {{ with .class }}{{ $class = . }}{{ end }}
   {{ with .id }}{{ $id = . }}{{ end }}
+  {{ with index . "showStats" }}{{ $showStats = . }}{{ end }}
 {{ end }}
 {{ if not $id }}
   {{ $n := $page.Scratch.Get "travelMapCtr" | default 0 | int }}
@@ -17,15 +19,29 @@
 {{ $tm := site.Params.travelMap | default dict }}
 {{ $c := $tm.colors | default dict }}
 {{ $vis := $c.visited | default "#e07a5f" }}
-{{ $style := printf "--travel-map-height: %s; --travel-map-visited: %s; --travel-map-unvisited: %s; --travel-map-border: %s; --travel-map-marker: %s;"
+{{ $style := printf "--travel-map-height: %s; --travel-map-visited: %s; --travel-map-unvisited: %s; --travel-map-border: %s; --travel-map-marker: %s; --travel-map-hover: %s;"
     $height
     $vis
-    ($c.unvisited | default "#f1efe9")
-    ($c.border | default "#d0cfc8")
+    ($c.unvisited | default "#eef2f6")
+    ($c.border | default "#dbe0e8")
     ($c.marker | default $vis)
+    ($c.hover | default "#cfa898")
 }}
 
 <div id="{{ $id }}" class="travel-map {{ $class }}" style="{{ $style | safeCSS }}" data-travel-map>
+  {{ if $showStats }}
+    <div class="travel-map__stats" data-travel-map-stats aria-live="polite">
+      <div class="travel-map__stat">
+        <span class="travel-map__stat-value" data-stat="countries">—</span>
+        <span class="travel-map__stat-label">countries</span>
+      </div>
+      <span class="travel-map__stat-sep" aria-hidden="true">·</span>
+      <div class="travel-map__stat">
+        <span class="travel-map__stat-value" data-stat="places">—</span>
+        <span class="travel-map__stat-label">places</span>
+      </div>
+    </div>
+  {{ end }}
   <div class="travel-map__hint">Click to enable scroll zoom</div>
   {{ partial "travel-map-data" $page }}
 </div>

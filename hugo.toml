@@ -7,15 +7,22 @@
     target = "layouts"
 
 [params.travelMap]
-  basemapUrl       = "https://demo-bucket.protomaps.com/v4.pmtiles"
+  # Empty by default: render a clean water + country-shading map, no external tiles.
+  # To enable a Protomaps basemap behind the shading, set this to a PMTiles URL
+  # (your own R2/S3 mirror of a Protomaps daily build, or an api.protomaps.com URL
+  # with a free key). See README for setup.
+  basemapUrl       = ""
   basemapStyle     = "light"
   strict           = true
   fitBoundsPadding = 40
   attribution      = ""
-  countriesDetail  = "110m"
+  countriesDetail  = "110m" # bundled NE 50m; use "50m" + static/countries-50m.geojson for custom sharper data
 
   [params.travelMap.colors]
     visited   = "#e07a5f"
-    unvisited = "#f1efe9"
-    border    = "#d0cfc8"
+    unvisited = "#eef2f6"
+    border    = "#dbe0e8"
     marker    = "#e07a5f"
+    hover     = "#cfa898"
+    water     = "#b8cfde"
+    land      = "#eef2f6"

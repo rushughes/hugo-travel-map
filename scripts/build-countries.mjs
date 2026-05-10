@@ -1,6 +1,7 @@
 /**
- * Downloads Natural Earth 110m admin-0 countries, simplifies, emits assets/data/countries.geojson
- * with properties { ISO_A3, NAME, NAME_LONG }. Requires: curl, unzip, npx (mapshaper).
+ * Downloads Natural Earth 50m admin-0 countries, emits assets/data/countries.geojson
+ * with properties { ISO_A3, NAME, NAME_LONG }. Optional light simplify if file too large.
+ * Requires: curl, unzip, npx (mapshaper).
  */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -16,17 +17,20 @@ mkdirSync(work, { recursive: true });
 mkdirSync(join(root, "assets", "data"), { recursive: true });
 
 const zipUrl =
-  "https://naciscdn.org/naturalearth/110m/cultural/ne_110m_admin_0_countries.zip";
+  "https://naciscdn.org/naturalearth/50m/cultural/ne_50m_admin_0_countries.zip";
 const zipPath = join(work, "ne.zip");
 
 execSync(`curl -fsSL "${zipUrl}" -o "${zipPath}"`, { stdio: "inherit" });
 execSync(`unzip -o -q "${zipPath}" -d "${work}"`, { stdio: "inherit" });
 
-const shp = join(work, "ne_110m_admin_0_countries.shp");
+const shp = join(work, "ne_50m_admin_0_countries.shp");
 const jsonTmp = join(work, "out.geojson");
 
+// Light Visvalingam simplification + ~10 cm rounding (precision is in degrees).
+// The earlier `precision=6` rounded coords to nearest 6° and silently nulled most
+// small countries' geometries — yielding the "blocky squares" rendering bug.
 execSync(
-  `npx --yes mapshaper "${shp}" -proj wgs84 -simplify 2% keep-shapes -o format=geojson precision=5 "${jsonTmp}"`,
+  `npx --yes mapshaper "${shp}" -proj wgs84 -simplify 15% keep-shapes weighted -o format=geojson precision=0.000001 "${jsonTmp}"`,
   { stdio: "inherit", cwd: work }
 );
 

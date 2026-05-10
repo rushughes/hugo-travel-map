@@ -10,6 +10,6 @@
     "esbuild": "^0.25.0",
     "maplibre-gl": "^5.0.0",
     "pmtiles": "^4.0.0",
-    "protomaps-themes-base": "^3.0.0"
+    "protomaps-themes-base": "^4.0.0"
   }
 }

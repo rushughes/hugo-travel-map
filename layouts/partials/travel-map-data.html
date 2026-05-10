@@ -2,7 +2,7 @@
 {{ $strict := $cfg.strict | default true }}
 {{ $colors := $cfg.colors | default dict }}
 
-{{ $geo := partialCached "travel-map/load-countries" site "tm-v1" | strings.TrimSpace | transform.Unmarshal }}
+{{ $geo := partialCached "travel-map/load-countries" site "tm-v2-50m" | strings.TrimSpace | transform.Unmarshal }}
 {{ $countryByISO := $geo.countryByISO }}
 {{ $countryByAlias := $geo.countryByAlias }}
 {{ $countryNames := $geo.countryNames }}
@@ -140,6 +140,10 @@
   "places" $placesOut
   "postsByCountry" $postsByCountry
   "countryNames" $countryNames
+  "stats" (dict
+    "countryCount" (len $visited)
+    "placeCount" (len $placesOut)
+  )
   "config" (dict
     "basemapUrl" $cfg.basemapUrl
     "basemapStyle" ($cfg.basemapStyle | default "light")
@@ -150,7 +154,9 @@
     "unvisitedColor" ($colors.unvisited | default "#f1efe9")
     "borderColor" ($colors.border | default "#d0cfc8")
     "markerColor" ($colors.marker | default ($colors.visited | default "#e07a5f"))
-    "hoverColor" "#cfa898"
+    "hoverColor" ($colors.hover | default "#cfa898")
+    "waterColor" ($colors.water | default "#dde6ef")
+    "landColor" ($colors.land | default ($colors.unvisited | default "#eef2f6"))
   )
 }}
 <script type="application/json" id="travel-map-data">{{ $payload | jsonify | safeJS }}</script>

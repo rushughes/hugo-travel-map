@@ -23,9 +23,11 @@ Acceptance criteria are in §15. The module is "done" when those pass.
 | Decision | Value |
 |---|---|
 | Map library | MapLibre GL JS, bundled via Hugo Pipes |
-| Tile format | Protomaps PMTiles (vector) |
-| Default basemap style | `light` (from `protomaps-themes-base`) |
-| Country polygons | Natural Earth Admin-0 1:110m, simplified, bundled (~100KB) |
+| **Default basemap** | **None.** Renders water + country polygons only — zero external tile fetches, no CORS surface, no API keys. |
+| Optional basemap | Protomaps PMTiles (vector). Enabled by setting `params.travelMap.basemapUrl` to a CORS-enabled PMTiles URL (self-hosted R2/S3 mirror, or `api.protomaps.com` with a free key). |
+| Tile schema | PMTiles **v4** + `protomaps-themes-base` v4 — must be kept in lockstep when bumping. |
+| Default basemap style (when enabled) | `light` (from `protomaps-themes-base`) |
+| Country polygons | Natural Earth Admin-0 **1:50m**, bundled (`countries.geojson`, no heavy simplification; ~tens of KB) |
 | Country code format | ISO-3 (e.g. `THA`, `ESP`, `GBR`) |
 | Coordinate order in YAML | `[lat, lng]` (converted to `[lng, lat]` at GeoJSON emission) |
 | Validation | `strict: true` by default, fails build via `errorf` |
@@ -66,7 +68,7 @@ hugo-travel-map/
 │   ├── css/
 │   │   └── travel-map.css             # CSS vars + base styles
 │   └── data/
-│       └── countries.geojson          # Natural Earth Admin-0 1:110m, simplified
+│       └── countries.geojson          # Natural Earth Admin-0 1:50m, bundled
 ├── layouts/
 │   ├── partials/
 │   │   ├── travel-map.html            # Main embed partial
@@ -110,19 +112,26 @@ Every file above is required for v0.1 unless explicitly marked optional in §13 
     target = "layouts"
 
 [params.travelMap]
-  basemapUrl       = "https://demo-bucket.protomaps.com/v4.pmtiles"  # see §4.1
-  basemapStyle     = "light"   # light | dark | white | grayscale | black
+  # Empty by default — renders water + country polygons only, no external tiles.
+  # To enable a Protomaps basemap behind the shading, set this to a CORS-enabled
+  # PMTiles URL (your own R2/S3 mirror, or api.protomaps.com with a free key).
+  # See §4.1 and the README for setup paths.
+  basemapUrl       = ""
+  basemapStyle     = "light"   # light | dark | white | grayscale | black (only used if basemapUrl is set)
   strict           = true
   fitBoundsPadding = 40        # pixels around visited bbox on initial fit
   attribution      = ""        # optional extra attribution string
-  countriesDetail  = "110m"    # 110m (default) | 50m (opt-in, requires user-supplied geojson)
+  countriesDetail  = "110m"    # 110m = module bundled GeoJSON (NE 50m, light Visvalingam); 50m = site static/countries-50m.geojson
 
   [params.travelMap.colors]
     # Used as CSS-var defaults; final values still controllable via :root vars
     visited   = "#e07a5f"
-    unvisited = "#f1efe9"
-    border    = "#d0cfc8"
+    unvisited = "#eef2f6"
+    border    = "#dbe0e8"
     marker    = "#e07a5f"
+    hover     = "#cfa898"
+    water     = "#b8cfde"   # ocean fill when basemapUrl is empty
+    land      = "#eef2f6"   # unvisited country fill when basemapUrl is empty (defaults to unvisited)
 ```
 
 `go.mod`:
@@ -139,15 +148,25 @@ go 1.21
 
 ## 4. External assets and bundling
 
-### 4.1 Protomaps basemap
+### 4.1 Basemap modes
 
-The default `basemapUrl` points to Protomaps' public demo PMTiles bucket. This is fine for development and low-traffic sites; the README must clearly state the upgrade path:
+The module supports two rendering modes, chosen by whether `params.travelMap.basemapUrl` is set:
 
-1. Build a regional/world `.pmtiles` file with [`go-pmtiles`](https://github.com/protomaps/go-pmtiles)
-2. Upload to Cloudflare R2 (or any HTTP/Range-capable host)
-3. Set `params.travelMap.basemapUrl` to the new URL
+**Default — no basemap (recommended for v0.1).** Renders a flat ocean colour (`--travel-map-water`) behind the country polygons; unvisited countries fill with `--travel-map-land` (defaults to `--travel-map-unvisited`); visited countries fill with `--travel-map-visited`. Subtle borders. **No external network requests for tiles.** This is the right default because (a) Protomaps' direct buckets do not return `Access-Control-Allow-Origin` and so cannot be browser-fetched zero-config, and (b) a clean stylised world map is the natural aesthetic for a "where I've been" embed — labels and roads are visual noise behind the shading.
 
-Style JSON is generated at runtime via the `protomaps-themes-base` package, parameterised by `basemapStyle`. The JS module (§9) imports it.
+**Optional — Protomaps PMTiles.** Set `basemapUrl` to a CORS-enabled URL and the JS adds the Protomaps source + style layers underneath the country fills (which then shade with reduced opacity so the basemap reads through). Two real ways to get a CORS-enabled URL:
+
+1. **Self-host a PMTiles file.**
+   - Grab a daily build from `https://build.protomaps.com/<YYYYMMDD>.pmtiles` (the world is ~135 GB; for most personal sites you only want a small extract — e.g. world @ z0–z6 with `pmtiles extract --maxzoom=6`, typically ~50 MB).
+   - Upload to Cloudflare R2 (or any HTTP/Range-capable host) with `Access-Control-Allow-Origin: *`.
+   - Set `params.travelMap.basemapUrl` to the file's public URL.
+2. **Use Protomaps' hosted API with a free key** (`https://api.protomaps.com/...?key=KEY`). CORS comes with the API.
+
+In both cases the module imports `protomaps-themes-base` to generate the basemap layer JSON parameterised by `basemapStyle`.
+
+### 4.1.1 PMTiles / themes version lockstep
+
+Protomaps changed its tile schema between v3 and v4 (most visibly: feature properties renamed from `pmap:kind` to `kind`). The `basemapUrl` **must** point to a v4 PMTiles file, and the vendored `protomaps-themes-base` package **must** be v4. Bumping one without the other yields silently empty basemap layers (a class of bug we hit during v0.0.1 development). The vendor pipeline pins both in `package.json`.
 
 ### 4.2 MapLibre GL JS
 
@@ -159,12 +178,13 @@ Style JSON is generated at runtime via the `protomaps-themes-base` package, para
 
 `assets/data/countries.geojson` ships with the module:
 
-- Source: Natural Earth Admin-0 Countries, scale 1:110m
-- Simplified to Douglas-Peucker tolerance ~0.01 (or whatever yields ≤120KB)
+- Source: Natural Earth Admin-0 Countries, **scale 1:50m** (download in [`scripts/build-countries.mjs`](scripts/build-countries.mjs))
+- Pipeline: mapshaper `-simplify 15% keep-shapes weighted -o precision=0.000001` (light Visvalingam, ~10 cm coordinate rounding). **`precision` is in coordinate units (degrees) — passing an integer like `6` rounds to multiples of 6° and silently nulls most countries' geometries. Use `0.000001` (= 6 decimals).**
+- Typical size: **~400 KB** for 242 features. 0 null geometries.
 - Each feature has properties `{ ISO_A3: string, NAME: string, NAME_LONG: string }`
 - Antarctica included but rendered transparent by default (CSS-themable)
 
-Adopters who want sharper polygons set `countriesDetail = "50m"` and place their own `static/countries-50m.geojson` — the partial picks it up via convention. (Implementation note: detect via `resources.GetMatch` first, fall back to bundled.)
+Adopters who want **even sharper** polygons (e.g. 10m, custom simplification) set `countriesDetail = "50m"` and place their own `static/countries-50m.geojson`. Otherwise `countriesDetail = "110m"` selects the **bundled** file (historic key name; geometry is 50m-class).
 
 ---
 
@@ -370,9 +390,18 @@ Payload shape:
     ]
   },
   "config": {
-    "basemapUrl":       "...",
-    "basemapStyle":     "light",
-    "fitBoundsPadding": 40
+    "basemapUrl":          "",          // empty = no-basemap mode
+    "basemapStyle":        "light",
+    "fitBoundsPadding":    40,
+    "countriesGeojsonUrl": "/data/countries.geojson",
+    "attribution":         "",
+    "visitedColor":        "#e07a5f",
+    "unvisitedColor":      "#eef2f6",
+    "borderColor":         "#dbe0e8",
+    "markerColor":         "#e07a5f",
+    "hoverColor":          "#cfa898",
+    "waterColor":          "#b8cfde",
+    "landColor":           "#eef2f6"
   }
 }
 ```
@@ -479,80 +508,92 @@ Usage in markdown:
 ES module, bundled by Hugo Pipes. Pseudocode:
 
 ```js
-import maplibregl from "./vendor/maplibre-gl.js";
-import { Protocol } from "./vendor/pmtiles.js";
-import layers from "protomaps-themes-base";
+import maplibregl from "./vendor/maplibre-gl.bundle.js";
+import { Protocol } from "./vendor/pmtiles.bundle.js";
+import layers from "./vendor/protomaps-themes-base.js";   // v4 — must match PMTiles v4 schema
 
 const HOSTS = document.querySelectorAll("[data-travel-map]");
 if (HOSTS.length) {
-  maplibregl.addProtocol("pmtiles", new Protocol().tile);
-  HOSTS.forEach(initMap);
+  // Only register the pmtiles protocol if at least one host has a basemapUrl set.
+  let pmtilesRegistered = false;
+  for (const host of HOSTS) {
+    const basemapUrl = readBasemapUrl(host);
+    if (basemapUrl && !pmtilesRegistered) {
+      maplibregl.addProtocol("pmtiles", new Protocol().tile);
+      pmtilesRegistered = true;
+    }
+    initMap(host);
+  }
 }
 
-function initMap(host) {
-  const data = JSON.parse(host.querySelector("script#travel-map-data").textContent);
-  const { visited, places, postsByCountry, config } = data;
-
-  const map = new maplibregl.Map({
-    container: host,
-    style: buildStyle(config),
-    attributionControl: { compact: true },
-    cooperativeGestures: true,           // click-to-enable scroll-zoom; mobile two-finger drag
-    fadeDuration: 0,
-  });
-
-  map.on("load", () => {
-    addCountryLayers(map, visited, config);
-    addPlaceMarkers(map, places, config);
-    fitToVisited(map, visited, config);
-    wireCountryClicks(map, postsByCountry);
-    wireCountryHover(map);
-    wirePlaceClicks(map);
-  });
-}
-
-function buildStyle({ basemapUrl, basemapStyle }) {
+function buildStyle(config, visitedList, colors) {
+  const hasBasemap = !!(config.basemapUrl && config.basemapUrl.trim());
+  const sources = {
+    countries: { type: "geojson", data: config.countriesGeojsonUrl, promoteId: "ISO_A3" },
+  };
+  if (hasBasemap) {
+    sources.protomaps = {
+      type: "vector",
+      url: `pmtiles://${config.basemapUrl}`,
+      attribution: "© OpenStreetMap, Protomaps",
+    };
+  }
+  const baseLayers = hasBasemap
+    ? layers("protomaps", config.basemapStyle || "light", "en")
+    : [{ id: "background", type: "background", paint: { "background-color": colors.water } }];
   return {
     version: 8,
     glyphs: "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
-    sprite: "https://protomaps.github.io/basemaps-assets/sprites/v4/light",
-    sources: {
-      protomaps: { type: "vector", url: `pmtiles://${basemapUrl}`, attribution: "© OpenStreetMap, Protomaps" },
-      countries: { type: "geojson", data: "/<bundled-countries.geojson-url>", promoteId: "ISO_A3" },
-    },
+    sprite: spriteForStyle(config.basemapStyle || "light"),
+    sources,
     layers: [
-      ...layers("protomaps", basemapStyle),
-      {
-        id: "country-fill",
-        type: "fill",
-        source: "countries",
-        paint: {
-          "fill-color": [
-            "case",
-            ["boolean", ["feature-state", "hover"], false],
-            "var(--travel-map-hover, #cfa898)",       // resolved at injection time, see CSS notes
-            ["in", ["get", "ISO_A3"], ["literal", visitedList]],
-            "var(--travel-map-visited, #e07a5f)",
-            "var(--travel-map-unvisited, #f1efe9)",
-          ],
-          "fill-opacity": 0.85,
-        },
-      },
-      { id: "country-line", type: "line", source: "countries",
-        paint: { "line-color": "var(--travel-map-border, #d0cfc8)", "line-width": 0.5 } },
+      ...baseLayers,
+      countryFillLayer(visitedList, colors, hasBasemap),
+      countryLineLayer(colors),
     ],
+  };
+}
+
+function countryFillLayer(visitedList, colors, hasBasemap) {
+  const visitedLiteral = ["literal", visitedList];
+  return {
+    id: "country-fill",
+    type: "fill",
+    source: "countries",
+    paint: {
+      "fill-color": [
+        "case",
+        ["==", ["get", "ISO_A3"], "ATA"], "rgba(0,0,0,0)",
+        ["boolean", ["feature-state", "hover"], false], colors.hover,
+        ["in", ["get", "ISO_A3"], visitedLiteral], colors.visited,
+        hasBasemap ? colors.unvisited : colors.land,
+      ],
+      // With a basemap: unvisited transparent so the basemap reads through.
+      // No basemap: unvisited fully opaque (the map is the country shading).
+      "fill-opacity": hasBasemap
+        ? ["case",
+           ["==", ["get", "ISO_A3"], "ATA"], 0,
+           ["boolean", ["feature-state", "hover"], false], 0.55,
+           ["in", ["get", "ISO_A3"], visitedLiteral], 0.5,
+           0]
+        : ["case", ["==", ["get", "ISO_A3"], "ATA"], 0, 1],
+    },
   };
 }
 ```
 
 Notes / required behaviour:
 
+- **Two rendering modes** keyed off `config.basemapUrl`:
+  - **Empty (default):** add a `background` layer painted with `--travel-map-water`; country fills are opaque (visited/land); no PMTiles source registered.
+  - **Set:** insert Protomaps' style layers below the country layers; country fills run with reduced opacity so the basemap reads through; visited (and desktop hover) use a semi-opaque tint only.
 - **CSS variable indirection.** MapLibre paint expressions don't natively read CSS vars. At init time, read computed styles from `host`:
   ```js
   const cs = getComputedStyle(host);
   const visitedColor = cs.getPropertyValue("--travel-map-visited").trim() || "#e07a5f";
   ```
-  and substitute concrete colours into the paint expressions. (Spec: do this for `visited`, `unvisited`, `border`, `hover`, `marker`.)
+  and substitute concrete colours into the paint expressions. (Spec: do this for `visited`, `unvisited`, `border`, `hover`, `marker`, `water`, `land`.)
+- **Always-on attribution.** "Country boundaries © Natural Earth" must always be in `customAttribution`. When a basemap is enabled, the OSM/Protomaps attribution is added by the `protomaps` source's own `attribution` field.
 - **`addPlaceMarkers`**: iterate `places.features`, create `new maplibregl.Marker({ element })` where `element` is a small `<div class="travel-map__marker">` themed via CSS var `--travel-map-marker`. Bind a `Popup` per marker; popup HTML renders `name → parent → country` and a `<ul>` of post links (template described in §10).
 - **`fitToVisited`**: build a bounding box from the union of geometries of visited countries (use the `countries` source data already in memory). Pad with `config.fitBoundsPadding`. If `visited` is empty, default to a world view (`[[-170, -55], [180, 75]]`).
 - **`wireCountryClicks`**:
@@ -623,14 +664,16 @@ Use CSS custom properties. Adopters override at `:root` or on `.travel-map`.
 
 ```css
 .travel-map {
-  --travel-map-height:   500px;
-  --travel-map-visited:  #e07a5f;
-  --travel-map-unvisited:#f1efe9;
-  --travel-map-border:   #d0cfc8;
-  --travel-map-hover:    #cfa898;
-  --travel-map-marker:   var(--travel-map-visited);
-  --travel-map-popup-bg: #ffffff;
-  --travel-map-popup-fg: #1d1d1d;
+  --travel-map-height:    500px;
+  --travel-map-visited:   #e07a5f;
+  --travel-map-unvisited: #eef2f6;
+  --travel-map-border:    #dbe0e8;
+  --travel-map-hover:     #cfa898;
+  --travel-map-marker:    var(--travel-map-visited);
+  --travel-map-water:     #b8cfde;          /* ocean fill in no-basemap mode */
+  --travel-map-land:      var(--travel-map-unvisited); /* land fill in no-basemap mode */
+  --travel-map-popup-bg:  #ffffff;
+  --travel-map-popup-fg:  #1d1d1d;
 
   position: relative;
   width: 100%;
@@ -667,16 +710,19 @@ All keys live under `params.travelMap` in the consumer's `hugo.toml`. Defaults a
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `basemapUrl` | string (URL) | Protomaps demo PMTiles | Vector tile source (PMTiles). |
-| `basemapStyle` | enum | `"light"` | One of `light`, `dark`, `white`, `grayscale`, `black`. |
+| `basemapUrl` | string (URL) | `""` (no basemap) | When empty: clean water + country shading, no external tiles. When set: PMTiles v4 URL (must be CORS-enabled). |
+| `basemapStyle` | enum | `"light"` | One of `light`, `dark`, `white`, `grayscale`, `black`. Only applied when `basemapUrl` is set. |
 | `strict` | bool | `true` | Fail build on unresolved slugs. |
 | `fitBoundsPadding` | int | `40` | Pixels around visited bbox. |
-| `attribution` | string | `""` | Extra attribution string appended to OSM/Protomaps. |
-| `countriesDetail` | enum | `"110m"` | `"110m"` or `"50m"` (50m requires user-supplied geojson at `static/countries-50m.geojson`). |
-| `colors.visited` | CSS color | `#e07a5f` | Default visited fill. Overridable via CSS var. |
-| `colors.unvisited` | CSS color | `#f1efe9` | Default unvisited fill. |
-| `colors.border` | CSS color | `#d0cfc8` | Country border. |
+| `attribution` | string | `""` | Extra attribution string appended after Natural Earth (and OSM/Protomaps when basemap is enabled). |
+| `countriesDetail` | enum | `"110m"` | `"110m"` uses bundled `countries.geojson` (NE 50m). `"50m"` uses **`static/countries-50m.geojson`** on the consumer site (custom / higher detail). |
+| `colors.visited` | CSS color | `#e07a5f` | Visited country fill. Overridable via CSS var. |
+| `colors.unvisited` | CSS color | `#eef2f6` | Unvisited country fill. |
+| `colors.border` | CSS color | `#dbe0e8` | Country border. |
 | `colors.marker` | CSS color | `#e07a5f` | Marker dot. |
+| `colors.hover` | CSS color | `#cfa898` | Desktop hover fill. |
+| `colors.water` | CSS color | `#b8cfde` | Ocean fill in no-basemap mode. |
+| `colors.land` | CSS color | (= `unvisited`) | Land fill in no-basemap mode. |
 
 Per-call partial overrides: `height`, `class`, `id` (see §8.1).
 
@@ -782,8 +828,8 @@ Length target: 250–400 lines. The screenshot does most of the selling work abo
 
 The module is shippable when **every** item below is true:
 
-1. `cd exampleSite && hugo server` boots clean with no errors and renders an interactive map at `/about/`.
-2. The map shows shaded fills for every country in `exampleSite/data/visited.yaml` plus any country derived from posts.
+1. `cd exampleSite && hugo server` boots clean with no errors and renders an interactive map at `/about/` **with no external tile fetches by default** (no CORS errors, no failed requests in the console — only the bundled `countries.geojson` is loaded).
+2. The map shows shaded fills for every country in `exampleSite/data/visited.yaml` plus any country derived from posts, on top of a water-coloured background.
 3. Each non-`mapExclude` post that references a city/venue produces exactly one marker per unique slug, regardless of how many posts reference it.
 4. Clicking a visited country with posts opens a popup listing those posts (title, date, working link).
 5. Clicking a visited country **without** posts opens a popup with country name and a "Visited" badge.
@@ -793,7 +839,7 @@ The module is shippable when **every** item below is true:
 9. Mistyping a slug in front matter (e.g. `phukets`) produces a build error containing the file path, the offending slug, and a "did you mean" suggestion.
 10. Setting `mapExclude: true` on a page removes its locations from the emitted blob; build still validates the slugs.
 11. CSS variables (`--travel-map-visited` etc.) override the defaults when set on `:root` or `.travel-map`.
-12. Adopters can swap `basemapUrl` to a self-hosted PMTiles file via `params.travelMap.basemapUrl` with no other code changes.
+12. Adopters can opt into a Protomaps basemap by setting `params.travelMap.basemapUrl` to a CORS-enabled PMTiles URL — no other code changes needed; country shading automatically switches to a translucent overlay so the basemap reads through.
 13. README sections 1–12 are present; screenshot is checked in; MIT `LICENSE` file is at the repo root.
 14. The repo has a tagged release: `v0.0.1` for the iteration phase; promoted to `v0.1.0` once all of the above are stable on `rus.io`.
 15. `rus.io` (the demo target at `github.com/rushughes/rusio`) imports the module via `hugo mod get` and renders a working map on its about page.
@@ -816,7 +862,7 @@ Decisions in v0.1 that v0.2 will lean on — do **not** break these signatures:
 
 1. Implement per sections 2–11.
 2. Vendor MapLibre + pmtiles + protomaps-themes-base into `assets/js/vendor/`. Pin versions in `package.json`.
-3. Generate `assets/data/countries.geojson` from Natural Earth Admin-0 1:110m, simplified, stripped to required properties.
+3. Generate `assets/data/countries.geojson` from Natural Earth Admin-0 **1:50m**, stripped to required properties (see `scripts/build-countries.mjs`).
 4. Wire CI (GitHub Actions): on push, run `hugo --source exampleSite --gc --minify` and fail if exit ≠ 0.
 5. Capture screenshot of `exampleSite/about/` running locally; check in.
 6. Tag `v0.0.1`, push.

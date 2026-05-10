@@ -7,3 +7,4 @@ title = "hugo-travel-map example"
 
 [params.travelMap]
   fitBoundsPadding = 60
+  basemapStyle     = "light"
