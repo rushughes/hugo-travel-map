@@ -1,0 +1,42 @@
+{{ $page := . }}
+{{ $height := "500px" }}
+{{ $class := "" }}
+{{ $id := "" }}
+{{ if reflect.IsMap . }}
+  {{ $page = .ctx }}
+  {{ with .height }}{{ $height = . }}{{ end }}
+  {{ with .class }}{{ $class = . }}{{ end }}
+  {{ with .id }}{{ $id = . }}{{ end }}
+{{ end }}
+{{ if not $id }}
+  {{ $n := $page.Scratch.Get "travelMapCtr" | default 0 | int }}
+  {{ $page.Scratch.Set "travelMapCtr" (add $n 1) }}
+  {{ $id = printf "travel-map-%d" $n }}
+{{ end }}
+
+{{ $tm := site.Params.travelMap | default dict }}
+{{ $c := $tm.colors | default dict }}
+{{ $vis := $c.visited | default "#e07a5f" }}
+{{ $style := printf "--travel-map-height: %s; --travel-map-visited: %s; --travel-map-unvisited: %s; --travel-map-border: %s; --travel-map-marker: %s;"
+    $height
+    $vis
+    ($c.unvisited | default "#f1efe9")
+    ($c.border | default "#d0cfc8")
+    ($c.marker | default $vis)
+}}
+
+<div id="{{ $id }}" class="travel-map {{ $class }}" style="{{ $style | safeCSS }}" data-travel-map>
+  <div class="travel-map__hint">Click to enable scroll zoom</div>
+  {{ partial "travel-map-data" $page }}
+</div>
+
+{{ $assetsKey := "travel-map-assets-v1" }}
+{{ if not ($page.Scratch.Get $assetsKey) }}
+  {{ $page.Scratch.Set $assetsKey true }}
+  {{ $js := resources.Get "js/travel-map.js" | js.Build (dict "minify" true "target" "es2020") | fingerprint }}
+  {{ $ml := resources.Get "css/maplibre-gl.css" | minify | fingerprint }}
+  {{ $tc := resources.Get "css/travel-map.css" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $ml.RelPermalink }}" integrity="{{ $ml.Data.Integrity }}" crossorigin="anonymous" />
+  <link rel="stylesheet" href="{{ $tc.RelPermalink }}" integrity="{{ $tc.Data.Integrity }}" crossorigin="anonymous" />
+  <script type="module" defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}

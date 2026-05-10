@@ -1,0 +1,15 @@
+<div class="travel-map-popup travel-map-popup--place">
+  <h3 class="travel-map-popup__title">{{ .name }}</h3>
+  {{ if or .parentName .countryName }}
+    <p class="travel-map-popup__parent">
+      {{ if .parentName }}{{ .parentName }} · {{ end }}{{ .countryName }}
+    </p>
+  {{ end }}
+  {{ with .posts }}
+    <ul class="travel-map-popup__posts">
+      {{ range . }}
+        <li><a href="{{ .url }}">{{ .title }}</a> <time>{{ .date }}</time></li>
+      {{ end }}
+    </ul>
+  {{ end }}
+</div>

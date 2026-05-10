@@ -1,0 +1,12 @@
+{{- $tok := .token | lower -}}
+{{- $best := "" -}}
+{{- $d := 999 -}}
+{{- range .known -}}
+  {{- $s := . | lower -}}
+  {{- $pen := 0 -}}
+  {{- if not (strings.HasPrefix $s $tok) }}{{ if not (strings.HasPrefix $tok $s) }}{{ $pen = 5 }}{{ end }}{{ end -}}
+  {{- $c := add (sub (len $tok) (len $s) | math.Abs) $pen -}}
+  {{- if lt $c $d }}{{ $d = $c }}{{ $best = . }}{{ end -}}
+{{- end -}}
+{{- if gt $d 6 }}{{ $best = "" }}{{ end -}}
+{{- $best -}}

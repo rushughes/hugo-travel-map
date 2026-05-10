@@ -1,0 +1,20 @@
+{{/*
+  Loads bundled GeoJSON; returns dict countryByISO, countryByAlias, countryNames, resource.
+*/}}
+{{- $r := resources.Get "data/countries.geojson" -}}
+{{- if not $r }}{{ errorf "[hugo-travel-map] missing bundled assets/data/countries.geojson" }}{{ end -}}
+{{- $fc := $r.Content | transform.Unmarshal -}}
+{{- $byIso := dict -}}
+{{- $byAlias := dict -}}
+{{- $names := dict -}}
+{{- range $fc.features -}}
+  {{- $iso := .properties.ISO_A3 | strings.TrimSpace -}}
+  {{- if findRE "^[A-Z]{3}$" $iso -}}
+    {{- $byIso = merge $byIso (dict $iso .properties) -}}
+    {{- $long := .properties.NAME_LONG | default .properties.NAME -}}
+    {{- $alias := urlize $long -}}
+    {{- $byAlias = merge $byAlias (dict $alias $iso) -}}
+    {{- $names = merge $names (dict $iso ($long | strings.TrimSpace)) -}}
+  {{- end -}}
+{{- end -}}
+{{- dict "countryByISO" $byIso "countryByAlias" $byAlias "countryNames" $names "featureCount" (len $fc.features) | jsonify -}}

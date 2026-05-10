@@ -1,0 +1,30 @@
+{{- $parent := .parent | strings.TrimSpace -}}
+{{- $chain := .chain | default (slice) -}}
+{{- if in $chain $parent -}}
+  {{- dict "ok" false "err" (printf "cyclic parent chain: %s → %s" (delimit $chain " → ") $parent) | jsonify -}}
+{{- else -}}
+  {{- $newChain := $chain | append $parent -}}
+  {{- if findRE "^[A-Z]{3}$" $parent -}}
+    {{- $hit := index .countryByISO $parent -}}
+    {{- if $hit -}}
+      {{- dict "ok" true "iso" $parent | jsonify -}}
+    {{- else -}}
+      {{- dict "ok" false "err" (printf "unknown ISO country %q" $parent) | jsonify -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $place := index .placesBySlug $parent -}}
+    {{- if not $place }}{{ $place = index .inlineLookup $parent }}{{ end -}}
+    {{- if not $place -}}
+      {{- dict "ok" false "err" (printf "unknown parent slug %q" $parent) | jsonify -}}
+    {{- else -}}
+      {{- $next := $place.parent | strings.TrimSpace -}}
+      {{- partial "travel-map/walk-parent.html" (dict
+        "parent" $next
+        "placesBySlug" .placesBySlug
+        "countryByISO" .countryByISO
+        "inlineLookup" .inlineLookup
+        "chain" $newChain
+      ) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

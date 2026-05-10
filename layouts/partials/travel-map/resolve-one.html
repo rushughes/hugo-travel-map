@@ -1,0 +1,141 @@
+{{- $token := .token -}}
+{{- $pagePath := .pagePath -}}
+{{- $strict := .strict -}}
+{{- $placesBySlug := .placesBySlug -}}
+{{- $countryByISO := .countryByISO -}}
+{{- $countryByAlias := .countryByAlias -}}
+{{- $known := .known -}}
+{{- $inlineLookup := .inlineLookup -}}
+{{- $countryNames := .countryNames -}}
+
+{{- $out := dict "ok" false -}}
+
+{{- if reflect.IsMap $token -}}
+  {{- $slug := $token.slug | strings.TrimSpace | lower -}}
+  {{- $name := $token.name | strings.TrimSpace -}}
+  {{- $coords := $token.coords -}}
+  {{- $parentRaw := $token.parent | strings.TrimSpace -}}
+  {{- $ptype := $token.type | strings.TrimSpace | lower | default "venue" -}}
+  {{- if not $slug -}}
+    {{- $msg := printf "[hugo-travel-map] inline location in %s missing slug" $pagePath -}}
+    {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+  {{- else if not $name -}}
+    {{- $msg := printf "[hugo-travel-map] inline location %q in %s missing name" $slug $pagePath -}}
+    {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+  {{- else if or (not (reflect.IsSlice $coords)) (ne (len $coords) 2) -}}
+    {{- $msg := printf "[hugo-travel-map] inline location %q in %s needs coords [lat, lng]" $slug $pagePath -}}
+    {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+  {{- else if not (findRE "^[a-z0-9][a-z0-9-]*$" $slug) -}}
+    {{- $msg := printf "[hugo-travel-map] bad slug %q in %s" $slug $pagePath -}}
+    {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+  {{- else -}}
+    {{- $lat := index $coords 0 | float -}}
+    {{- $lng := index $coords 1 | float -}}
+    {{- $wpRaw := partial "travel-map/walk-parent.html" (dict
+      "parent" $parentRaw
+      "placesBySlug" $placesBySlug
+      "countryByISO" $countryByISO
+      "inlineLookup" $inlineLookup
+      "chain" (slice)
+    ) | strings.TrimSpace | transform.Unmarshal -}}
+    {{- if not $wpRaw.ok -}}
+      {{- $sug := partial "travel-map/suggest-slug.html" (dict "token" $parentRaw "known" $known) | strings.TrimSpace -}}
+      {{- $hint := cond $sug (printf " Did you mean %q?" $sug) "" -}}
+      {{- $msg := printf "[hugo-travel-map] parent %q for inline %q in %s: %s%s" $parentRaw $slug $pagePath $wpRaw.err $hint -}}
+      {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+    {{- else -}}
+      {{- $iso := $wpRaw.iso -}}
+      {{- $pname := "" -}}
+      {{- if findRE "^[A-Z]{3}$" $parentRaw -}}
+        {{- $pname = index $countryNames $parentRaw | default $parentRaw -}}
+      {{- else -}}
+        {{- $pp := index $placesBySlug $parentRaw -}}
+        {{- if not $pp }}{{ $pp = index $inlineLookup $parentRaw }}{{ end -}}
+        {{- if $pp }}{{ $pname = $pp.name }}{{ else }}{{ $pname = $parentRaw }}{{ end -}}
+      {{- end -}}
+      {{- $delta := dict $slug (dict
+        "slug" $slug
+        "name" $name
+        "type" $ptype
+        "coords" (slice $lat $lng)
+        "parent" $parentRaw
+        "parentName" $pname
+        "country" $iso
+      ) -}}
+      {{- $out = dict "ok" true "inlineDelta" $delta "kind" "place" "iso" $iso "place" (index $delta $slug) -}}
+    {{- end -}}
+  {{- end -}}
+{{- else -}}
+  {{- $s := printf "%v" $token | strings.TrimSpace -}}
+  {{- $sLower := lower $s -}}
+
+  {{- if findRE "^[A-Z]{3}$" $s -}}
+    {{- if index $countryByISO $s -}}
+      {{- $out = dict "ok" true "kind" "country" "iso" $s -}}
+    {{- else -}}
+      {{- $sug := partial "travel-map/suggest-slug.html" (dict "token" $s "known" $known) | strings.TrimSpace -}}
+      {{- $hint := cond $sug (printf " Did you mean %q?" $sug) "" -}}
+      {{- $msg := printf "[hugo-travel-map] %q in %s did not resolve (unknown ISO).%s" $s $pagePath $hint -}}
+      {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $isoFromAlias := index $countryByAlias $sLower -}}
+    {{- if not $isoFromAlias }}{{ $isoFromAlias = index $countryByAlias (urlize $s) }}{{ end -}}
+    {{- if $isoFromAlias -}}
+      {{- $out = dict "ok" true "kind" "country" "iso" $isoFromAlias -}}
+    {{- else -}}
+      {{- $pl := index $placesBySlug $sLower -}}
+      {{- if not $pl }}{{ $pl = index $placesBySlug $s }}{{ end -}}
+      {{- if not $pl }}{{ $pl = index $inlineLookup $sLower }}{{ end -}}
+      {{- if not $pl }}{{ $pl = index $inlineLookup $s }}{{ end -}}
+      {{- if $pl -}}
+        {{- $isoR := partial "travel-map/walk-parent.html" (dict
+          "parent" ($pl.parent | strings.TrimSpace)
+          "placesBySlug" $placesBySlug
+          "countryByISO" $countryByISO
+          "inlineLookup" $inlineLookup
+          "chain" (slice)
+        ) | strings.TrimSpace | transform.Unmarshal -}}
+        {{- if not $isoR.ok -}}
+          {{- $msg := printf "[hugo-travel-map] place %q in %s: %s" $s $pagePath $isoR.err -}}
+          {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+        {{- else -}}
+          {{- $iso := $isoR.iso -}}
+          {{- $ptype := $pl.type | strings.TrimSpace | lower | default "venue" -}}
+          {{- if eq $ptype "country" -}}
+            {{- $out = dict "ok" true "kind" "country" "iso" $iso -}}
+          {{- else -}}
+            {{- $praw := $pl.parent | strings.TrimSpace -}}
+            {{- $pname := "" -}}
+            {{- if findRE "^[A-Z]{3}$" $praw -}}
+              {{- $pname = index $countryNames $praw | default $praw -}}
+            {{- else -}}
+              {{- $pp := index $placesBySlug $praw -}}
+              {{- if not $pp }}{{ $pp = index $inlineLookup $praw }}{{ end -}}
+              {{- if $pp }}{{ $pname = $pp.name }}{{ else }}{{ $pname = $praw }}{{ end -}}
+            {{- end -}}
+            {{- $lat := index $pl.coords 0 | float -}}
+            {{- $lng := index $pl.coords 1 | float -}}
+            {{- $place := dict
+              "slug" ($pl.slug | strings.TrimSpace | lower)
+              "name" $pl.name
+              "type" $ptype
+              "coords" (slice $lat $lng)
+              "parent" $praw
+              "parentName" $pname
+              "country" $iso
+            -}}
+            {{- $out = dict "ok" true "kind" "place" "iso" $iso "place" $place -}}
+          {{- end -}}
+        {{- end -}}
+      {{- else -}}
+        {{- $sug := partial "travel-map/suggest-slug.html" (dict "token" $s "known" $known) | strings.TrimSpace -}}
+        {{- $hint := cond $sug (printf " Did you mean %q?" $sug) "" -}}
+        {{- $msg := printf "[hugo-travel-map] %q in %s did not resolve.%s" $s $pagePath $hint -}}
+        {{- if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $out | jsonify -}}

@@ -1,0 +1,15 @@
+{
+  "name": "hugo-travel-map",
+  "private": true,
+  "description": "Dev deps only — vendored into assets/js/vendor for the Hugo module",
+  "scripts": {
+    "postinstall": "node scripts/vendor-js.mjs",
+    "build:countries": "node scripts/build-countries.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "maplibre-gl": "^5.0.0",
+    "pmtiles": "^4.0.0",
+    "protomaps-themes-base": "^3.0.0"
+  }
+}

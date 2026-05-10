@@ -1,0 +1,9 @@
+baseURL = "https://example.com/"
+title = "hugo-travel-map example"
+
+[module]
+  [[module.imports]]
+    path = "github.com/rushughes/hugo-travel-map"
+
+[params.travelMap]
+  fitBoundsPadding = 60

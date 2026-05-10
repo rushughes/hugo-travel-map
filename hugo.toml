@@ -1,0 +1,21 @@
+[module]
+  [[module.mounts]]
+    source = "assets"
+    target = "assets"
+  [[module.mounts]]
+    source = "layouts"
+    target = "layouts"
+
+[params.travelMap]
+  basemapUrl       = "https://demo-bucket.protomaps.com/v4.pmtiles"
+  basemapStyle     = "light"
+  strict           = true
+  fitBoundsPadding = 40
+  attribution      = ""
+  countriesDetail  = "110m"
+
+  [params.travelMap.colors]
+    visited   = "#e07a5f"
+    unvisited = "#f1efe9"
+    border    = "#d0cfc8"
+    marker    = "#e07a5f"

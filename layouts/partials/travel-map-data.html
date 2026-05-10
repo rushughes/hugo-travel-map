@@ -1,0 +1,156 @@
+{{ $cfg := site.Params.travelMap | default dict }}
+{{ $strict := $cfg.strict | default true }}
+{{ $colors := $cfg.colors | default dict }}
+
+{{ $geo := partialCached "travel-map/load-countries" site "tm-v1" | strings.TrimSpace | transform.Unmarshal }}
+{{ $countryByISO := $geo.countryByISO }}
+{{ $countryByAlias := $geo.countryByAlias }}
+{{ $countryNames := $geo.countryNames }}
+{{ $bundledCountries := resources.Get "data/countries.geojson" }}
+
+{{ $placesData := index site.Data "places" }}
+{{ $places := slice }}
+{{ with $placesData }}{{ $places = .places | default slice }}{{ end }}
+
+{{ $placesBySlug := dict }}
+{{ $known := slice }}
+{{ range $places }}
+  {{ $slug := .slug | strings.TrimSpace | lower }}
+  {{ $p := merge . (dict "slug" $slug) }}
+  {{ $placesBySlug = merge $placesBySlug (dict $slug $p) }}
+  {{ $known = $known | append $slug }}
+{{ end }}
+{{ range $k, $v := $countryByAlias }}{{ $known = $known | append $k }}{{ end }}
+{{ range $k, $v := $countryByISO }}{{ $known = $known | append $k }}{{ end }}
+
+{{ $visitedData := index site.Data "visited" }}
+{{ $visitedStatic := slice }}
+{{ with $visitedData }}{{ $visitedStatic = .visited | default slice }}{{ end }}
+
+{{ $pages := where site.RegularPages "Params.locations" "ne" nil }}
+{{ $pages = sort $pages "File.Path" }}
+
+{{ $inlineGlobal := dict }}
+{{ $postsByCountry := dict }}
+{{ $placeFeatures := dict }}
+{{ $visitedExtra := slice }}
+
+{{ range $pages }}
+  {{ $p := . }}
+  {{ $pagePath := $p.File.Path }}
+  {{ $excl := $p.Params.mapExclude | default false }}
+  {{ $inlinePage := dict }}
+  {{ $postRef := dict "title" $p.Title "url" $p.RelPermalink "date" ($p.Date.Format "2006-01-02") }}
+
+  {{ range $p.Params.locations }}
+    {{ $lookup := merge $inlineGlobal $inlinePage }}
+    {{ $rRaw := partial "travel-map/resolve-one" (dict
+      "token" .
+      "pagePath" $pagePath
+      "strict" $strict
+      "placesBySlug" $placesBySlug
+      "countryByISO" $countryByISO
+      "countryByAlias" $countryByAlias
+      "countryNames" $countryNames
+      "known" $known
+      "inlineLookup" $lookup
+    ) | strings.TrimSpace | transform.Unmarshal }}
+
+    {{ if $rRaw.ok }}
+      {{ if $rRaw.inlineDelta }}
+        {{ range $k, $v := $rRaw.inlineDelta }}
+          {{ $inlinePage = merge $inlinePage (dict $k $v) }}
+        {{ end }}
+      {{ end }}
+
+      {{ if not $excl }}
+        {{ $iso := $rRaw.iso }}
+        {{ $visitedExtra = $visitedExtra | append $iso }}
+
+        {{ $plist := index $postsByCountry $iso | default slice }}
+        {{ $dup := false }}
+        {{ range $plist }}{{ if eq .url $postRef.url }}{{ $dup = true }}{{ end }}{{ end }}
+        {{ if not $dup }}{{ $plist = $plist | append $postRef }}{{ end }}
+        {{ $postsByCountry = merge $postsByCountry (dict $iso $plist) }}
+
+        {{ if and (eq $rRaw.kind "place") $rRaw.place }}
+          {{ $pl := $rRaw.place }}
+          {{ $ptype := $pl.type }}
+          {{ if or (eq $ptype "city") (eq $ptype "venue") }}
+            {{ $slug := $pl.slug }}
+            {{ $lat := index $pl.coords 0 | float }}
+            {{ $lng := index $pl.coords 1 | float }}
+            {{ $coords := slice $lng $lat }}
+            {{ $prev := index $placeFeatures $slug }}
+            {{ $pPosts := slice }}
+            {{ if $prev }}{{ $pPosts = index $prev.properties "posts" }}{{ end }}
+            {{ $dup2 := false }}
+            {{ range $pPosts }}{{ if eq .url $postRef.url }}{{ $dup2 = true }}{{ end }}{{ end }}
+            {{ if not $dup2 }}{{ $pPosts = $pPosts | append $postRef }}{{ end }}
+            {{ $props := dict
+              "slug" $slug
+              "name" $pl.name
+              "type" $ptype
+              "parent" $pl.parent
+              "parentName" $pl.parentName
+              "country" $pl.country
+              "posts" $pPosts
+            }}
+            {{ $feat := dict "type" "Feature" "geometry" (dict "type" "Point" "coordinates" $coords) "properties" $props }}
+            {{ $placeFeatures = merge $placeFeatures (dict $slug $feat) }}
+          {{ end }}
+        {{ end }}
+      {{ end }}
+    {{ end }}
+  {{ end }}
+
+  {{ $inlineGlobal = merge $inlineGlobal $inlinePage }}
+{{ end }}
+
+{{ $visited := sort (uniq (union $visitedStatic $visitedExtra)) }}
+
+{{ range $visited }}
+  {{ $iso := . }}
+  {{ if not (index $countryByISO $iso) }}
+    {{ $msg := printf "[hugo-travel-map] unknown ISO code %q in visited set (check data/visited.yaml and post locations)" $iso }}
+    {{ if $strict }}{{ errorf "%s" $msg }}{{ else }}{{ warnf "%s" $msg }}{{ end }}
+  {{ end }}
+{{ end }}
+
+{{ $pslugs := slice }}
+{{ range $k, $v := $placeFeatures }}{{ $pslugs = $pslugs | append $k }}{{ end }}
+{{ $pslugs = sort $pslugs }}
+{{ $placesOut := slice }}
+{{ range $pslugs }}{{ $placesOut = $placesOut | append (index $placeFeatures .) }}{{ end }}
+
+{{ $countriesURL := "" }}
+{{ if eq ($cfg.countriesDetail | default "110m") "50m" }}
+  {{ if fileExists "static/countries-50m.geojson" }}
+    {{ $countriesURL = relURL "countries-50m.geojson" }}
+  {{ else }}
+    {{ errorf "[hugo-travel-map] params.travelMap.countriesDetail is \"50m\" but static/countries-50m.geojson was not found" }}
+  {{ end }}
+{{ else }}
+  {{ $countriesURL = $bundledCountries.RelPermalink }}
+{{ end }}
+
+{{ $payload := dict
+  "version" "0.1"
+  "visited" $visited
+  "places" $placesOut
+  "postsByCountry" $postsByCountry
+  "countryNames" $countryNames
+  "config" (dict
+    "basemapUrl" $cfg.basemapUrl
+    "basemapStyle" ($cfg.basemapStyle | default "light")
+    "fitBoundsPadding" ($cfg.fitBoundsPadding | default 40)
+    "countriesGeojsonUrl" $countriesURL
+    "attribution" ($cfg.attribution | default "")
+    "visitedColor" ($colors.visited | default "#e07a5f")
+    "unvisitedColor" ($colors.unvisited | default "#f1efe9")
+    "borderColor" ($colors.border | default "#d0cfc8")
+    "markerColor" ($colors.marker | default ($colors.visited | default "#e07a5f"))
+    "hoverColor" "#cfa898"
+  )
+}}
+<script type="application/json" id="travel-map-data">{{ $payload | jsonify | safeJS }}</script>

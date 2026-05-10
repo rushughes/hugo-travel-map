@@ -1,0 +1,9 @@
+places:
+  - { slug: phuket, name: "Phuket", type: city, coords: [7.8804, 98.3923], parent: THA }
+  - { slug: copenhagen, name: "Copenhagen", type: city, coords: [55.6761, 12.5683], parent: DNK }
+  - { slug: london, name: "London", type: city, coords: [51.5074, -0.1278], parent: GBR }
+  - slug: tiger-muay-thai
+    name: "Tiger Muay Thai"
+    type: venue
+    coords: [7.9285, 98.2941]
+    parent: phuket

@@ -1,0 +1,5 @@
+{{ $d := dict "ctx" .Page }}
+{{ with .Get "height" }}{{ $d = merge $d (dict "height" .) }}{{ end }}
+{{ with .Get "class" }}{{ $d = merge $d (dict "class" .) }}{{ end }}
+{{ with .Get "id" }}{{ $d = merge $d (dict "id" .) }}{{ end }}
+{{ partial "travel-map" $d }}
