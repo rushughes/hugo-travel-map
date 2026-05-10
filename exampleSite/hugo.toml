@@ -4,7 +4,20 @@ title = "hugo-travel-map example"
 [module]
   [[module.imports]]
     path = "github.com/rushughes/hugo-travel-map"
+    # Adding mounts disables this module's default mounts — we must repeat them.
+    [[module.imports.mounts]]
+      source = "layouts"
+      target = "layouts"
+    [[module.imports.mounts]]
+      source = "assets"
+      target = "assets"
+    # Bundled polygons → site's static URL for `countriesDetail = "50m"` (same geometry as bundled `110m`; no duplicate in Git).
+    [[module.imports.mounts]]
+      source = "assets/data/countries.geojson"
+      target = "static/countries-50m.geojson"
 
 [params.travelMap]
   fitBoundsPadding = 60
   basemapStyle     = "light"
+  countriesDetail  = "50m"
+  attribution      = "Example: extra attribution via params.travelMap.attribution."

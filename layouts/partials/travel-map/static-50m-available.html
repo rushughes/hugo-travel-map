@@ -1,0 +1,3 @@
+{{- /* Cached probe: Hugo's fileExists ignores files only present via [[module.imports.mounts]]. readFile resolves the unified filesystem. */ -}}
+{{- $r := try (readFile "static/countries-50m.geojson") -}}
+{{- if $r.Err }}0{{- else }}1{{- end }}

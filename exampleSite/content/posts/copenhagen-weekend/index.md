@@ -11,4 +11,4 @@ locations:
     parent: copenhagen
 ---
 
-Food and inline venue demo.
+Shows **ISO-3** (`DNK`), a **YAML city** (`copenhagen`), and an **inline venue** (`noma`) whose `parent` is the **slug of that city**, not an ISO code.

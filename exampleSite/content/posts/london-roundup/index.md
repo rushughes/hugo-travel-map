@@ -5,4 +5,4 @@ locations:
   - GBR
 ---
 
-Country-only tagging — no city marker.
+**Country-only** tagging with uppercase ISO-3 (`GBR`). Contributes shading, `postsByCountry`, and the visited union, but **does not** create a marker. Compare with [`London again (shared city marker)`](/posts/london-again/) which also references the `london` place slug.

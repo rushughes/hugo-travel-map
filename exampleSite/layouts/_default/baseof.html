@@ -6,7 +6,7 @@
   <title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Title }}{{ end }}</title>
 </head>
 <body>
-  <nav><a href="{{ "/" | relURL }}">Home</a> · <a href="{{ "about/" | relURL }}">About</a> · <a href="{{ "posts/" | relURL }}">Posts</a></nav>
+  <nav><a href="{{ "/" | relURL }}">Home</a> · <a href="{{ "about/" | relURL }}">About</a> · <a href="{{ "posts/" | relURL }}">Posts</a> · <a href="{{ "partial-demo/" | relURL }}">Partial demo</a></nav>
   <main>
     {{ block "main" . }}{{ end }}
   </main>

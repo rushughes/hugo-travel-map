@@ -125,11 +125,13 @@
 
 {{ $countriesURL := "" }}
 {{ if eq ($cfg.countriesDetail | default "110m") "50m" }}
-  {{ if fileExists "static/countries-50m.geojson" }}
+  {{- /* fileExists misses import mounts; readFile sees unified FS (see partial comment). */ -}}
+  {{- $has50m := partialCached "travel-map/static-50m-available" site | strings.TrimSpace -}}
+  {{- if eq $has50m "1" }}
     {{ $countriesURL = relURL "countries-50m.geojson" }}
-  {{ else }}
-    {{ errorf "[hugo-travel-map] params.travelMap.countriesDetail is \"50m\" but static/countries-50m.geojson was not found" }}
-  {{ end }}
+  {{- else }}
+    {{ errorf "[hugo-travel-map] countriesDetail is \"50m\" but static/countries-50m.geojson is missing or unreadable (place it under your site's static/ directory, or mount into static/ — e.g. [[module.imports.mounts]] source = \"…\" target = \"static/countries-50m.geojson\")" }}
+  {{- end }}
 {{ else }}
   {{ $countriesURL = $bundledCountries.RelPermalink }}
 {{ end }}

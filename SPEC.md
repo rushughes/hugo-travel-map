@@ -79,20 +79,21 @@ hugo-travel-map/
 │       └── travel-map.html            # Thin wrapper over the partial
 └── exampleSite/
     ├── hugo.toml
-    ├── go.mod                         # Imports the parent module
+    ├── go.mod                         # Imports the parent module (+ replace => ../ for dev)
+    ├── static/                         # Usually empty — example mounts dependency file here (countries-50m)
     ├── data/
     │   ├── visited.yaml
     │   └── places.yaml
     ├── content/
-    │   ├── _index.md
-    │   ├── about/index.md             # Embeds the global map
-    │   └── posts/
-    │       ├── two-weeks-at-tiger-muay-thai/index.md
-    │       ├── copenhagen-weekend/index.md
-    │       └── london-roundup/index.md
+    │   ├── _index.md                  # Scenario hub
+    │   ├── partial-demo.md            # layout: partial-demo
+    │   ├── about/index.md             # Two shortcode embeds
+    │   └── posts/                     # Resolver / mapExclude edge cases (many posts)
     └── layouts/
+        ├── _default/baseof.html       # Nav
         ├── _default/single.html
         ├── _default/list.html
+        ├── partial-demo/single.html    # partial "travel-map" dict
         └── index.html
 ```
 
@@ -736,18 +737,35 @@ Must demonstrate every v0.1 feature.
 
 ```toml
 baseURL = "https://example.com/"
-title   = "hugo-travel-map example"
+title = "hugo-travel-map example"
 
 [module]
   [[module.imports]]
     path = "github.com/rushughes/hugo-travel-map"
+    [[module.imports.mounts]]
+      source = "layouts"
+      target = "layouts"
+    [[module.imports.mounts]]
+      source = "assets"
+      target = "assets"
+    [[module.imports.mounts]]
+      source = "assets/data/countries.geojson"
+      target = "static/countries-50m.geojson"
 
 [params.travelMap]
-  # (use defaults; show one override to prove it works)
   fitBoundsPadding = 60
+  basemapStyle     = "light"
+  countriesDetail  = "50m"
+  attribution      = "Example: extra attribution via params.travelMap.attribution."
 ```
 
-### 13.2 `exampleSite/data/visited.yaml`
+### 13.2 Alternate country GeoJSON (`countriesDetail = "50m"`)
+
+See the mounts above. **`[[module.imports.mounts]]` replaces default mounts for that import** — `layouts` and `assets` must be listed explicitly.
+
+The bundled polygon file appears at **`/countries-50m.geojson`** in the publish directory. Availability is detected with **`readFile`** (**`partialCached`** in [`layouts/partials/travel-map/static-50m-available.html`](layouts/partials/travel-map/static-50m-available.html)), **not `fileExists`**, so Hugo’s unified filesystem sees import mounts.
+
+### 13.3 `exampleSite/data/visited.yaml`
 
 ```yaml
 visited:
@@ -760,41 +778,32 @@ visited:
   - USA
 ```
 
-### 13.3 `exampleSite/data/places.yaml`
+### 13.4 `exampleSite/data/places.yaml`
 
-```yaml
-places:
-  - { slug: phuket,     name: "Phuket",     type: city,  coords: [7.8804, 98.3923],  parent: THA }
-  - { slug: copenhagen, name: "Copenhagen", type: city,  coords: [55.6761, 12.5683], parent: DNK }
-  - { slug: london,     name: "London",     type: city,  coords: [51.5074, -0.1278], parent: GBR }
-  - { slug: tiger-muay-thai, name: "Tiger Muay Thai", type: venue,
-      coords: [7.9285, 98.2941], parent: phuket }
-```
+Demonstrates shared cities/venues plus deliberate YAML stubs used by edge-case posts (`edge-override-venue`, `edge-shared-marker`). See the live file in-repo.
 
-### 13.4 Posts (must exercise every code path)
+### 13.5 Posts and pages (must exercise every code path)
 
 | Path | What it proves |
-|---|---|
-| `posts/two-weeks-at-tiger-muay-thai/index.md` | Inline-style references to existing slugs across the parent chain |
-| `posts/copenhagen-weekend/index.md` | Inline object definition for a one-off venue (`Noma`) |
-| `posts/london-roundup/index.md` | Country-only tagging (`GBR`) — no marker, contributes only to `postsByCountry` |
-| `posts/why-i-quit-social-media/index.md` *(optional)* | `mapExclude: true` page that still validates slugs |
-
-### 13.5 `exampleSite/content/about/index.md`
-
-```markdown
----
-title: "About"
----
-
-Here's where I've been:
-
-{{< travel-map height="600px" >}}
-```
+|------|----------------|
+| `posts/two-weeks-at-tiger-muay-thai/index.md` | Country alias (`thailand`), YAML `city`, nested YAML `venue` |
+| `posts/copenhagen-weekend/index.md` | ISO-3, YAML city, inline venue with **city** parent |
+| `posts/london-roundup/index.md` | Country-only tagging (`GBR`) — no marker |
+| `posts/london-again/index.md` | Second post for same `london` slug — unions `posts` on one marker |
+| `posts/why-i-quit-social-media/index.md` | `mapExclude: true` still validates `locations` |
+| `posts/edge-country-name-aliases/index.md` | Lowercased `NAME_LONG` aliases (`denmark`, `japan`, `united-kingdom`) |
+| `posts/edge-inline-parent-iso/index.md` | Inline venue with `parent: THA` |
+| `posts/edge-yaml-override-same-page/index.md` | Inline object before string beats conflicting YAML |
+| `posts/aaa-edge-inline-registry/index.md` | Registers inline slug that sorts **before** consumer path |
+| `posts/zzz-edge-inline-consumer/index.md` | String slug picks cross-page inline before YAML |
+| `content/_index.md` | Scenario hub table + run instructions |
+| `content/about/index.md` | Two shortcodes (duplicate script `id` caveat) |
+| `content/partial-demo.md` + `layouts/partial-demo/single.html` | `partial "travel-map"` with `dict "ctx" . …` |
 
 ### 13.6 Layouts
 
-Minimal — single page renders content + frontmatter. List page lists all posts. Index page links to about and posts. No styling beyond what's necessary to prove the map renders.
+Minimal `_default` templates plus `partial-demo/single.html`; `baseof.html` nav links Home, About, Posts, Partial demo.
+
 
 ---
 

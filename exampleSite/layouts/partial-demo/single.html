@@ -1,0 +1,5 @@
+{{ define "main" }}
+<h1>{{ .Title }}</h1>
+<div class="lead">{{ .Content }}</div>
+{{ partial "travel-map" (dict "ctx" . "height" "420px" "class" "demo-from-layout-partial" "id" "travel-map-partial-demo" "showStats" true) }}
+{{ end }}

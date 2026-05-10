@@ -7,3 +7,14 @@ places:
     type: venue
     coords: [7.9285, 98.2941]
     parent: phuket
+  # Wrong coordinates on purpose: posts demonstrate inline / cross-page resolution winning first
+  - slug: edge-override-venue
+    name: "YAML-only override demo (ignored when post defines inline first)"
+    type: venue
+    coords: [13.0, 100.0]
+    parent: THA
+  - slug: edge-shared-marker
+    name: "YAML stub for cross-page inline (coords 0,0 if YAML were used)"
+    type: venue
+    coords: [0.0, 0.0]
+    parent: THA
